@@ -9,6 +9,9 @@ import click.exceptions
 
 _T = TypeVar("_T")
 
+# seconds to wait after SIGTERM before sending SIGKILL
+_TERMINATE_TIMEOUT = 5.0
+
 
 class CommandRunner(Protocol):
     def run(self, coro: Coroutine[Any, Any, _T]) -> _T: ...
@@ -116,6 +119,15 @@ async def subp_exec(
                     proc.terminate()
                 except (ProcessLookupError, KeyboardInterrupt):
                     pass
+                try:
+                    await asyncio.wait_for(proc.wait(), timeout=_TERMINATE_TIMEOUT)
+                except TimeoutError:
+                    # the process ignored SIGTERM, so force it to stop
+                    try:
+                        proc.kill()
+                    except ProcessLookupError:
+                        pass
+                    await proc.wait()
 
             if sys.platform == "win32":
                 signal.signal(signal.SIGINT, original_sigint_handler)
