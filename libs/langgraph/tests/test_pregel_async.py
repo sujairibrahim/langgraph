@@ -3969,6 +3969,26 @@ async def test_conditional_entrypoint_graph_state() -> None:
     ]
 
 
+async def test_conditional_edges_async_runnable_lambda() -> None:
+    class State(TypedDict):
+        count: int
+
+    async def route(state: State) -> Literal["inc"]:
+        return "inc"
+
+    builder = StateGraph(State)
+    builder.add_node("inc", lambda state: {"count": state["count"] + 1})
+    builder.add_conditional_edges(START, RunnableLambda(route))
+    builder.add_edge("inc", END)
+
+    branch = builder.branches[START]["route"]
+    assert branch.ends == {"inc": "inc"}
+    assert branch.input_schema is State
+
+    graph = builder.compile()
+    assert await graph.ainvoke({"count": 0}) == {"count": 1}
+
+
 async def test_in_one_fan_out_state_graph_waiting_edge(
     async_checkpointer: BaseCheckpointSaver,
 ) -> None:
